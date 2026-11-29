@@ -6,11 +6,11 @@ How do transaction reliability issues relate to customer experience and subseque
 
 ## Tools
 Excel
-Postresql
+Postgresql
 
 ## SQL Query
---Transaction activity
---What service do customers use on Novapay?
+### Transaction activity
+#### What service do customers use on Novapay?
 ```sql
 SELECT Transaction_Type AS service_type,
        COUNT(DISTINCT Transaction_ID) AS transaction_volume,
@@ -20,7 +20,8 @@ FROM fintech_transaction
 GROUP BY service_type
 ORDER BY transaction_volume DESC
 ```
---Which transaction channel do customers use the most to carry out transactions?
+#### Which transaction channel do customers use the most to carry out transactions?
+```sql
 SELECT Transaction_Channel AS channel,
        COUNT(DISTINCT Transaction_ID) AS transaction_volume,
 	   ROUND(COUNT(DISTINCT Transaction_ID)*100.0/SUM(COUNT(DISTINCT Transaction_ID))
@@ -28,8 +29,9 @@ SELECT Transaction_Channel AS channel,
 FROM fintech_transaction
 GROUP BY Transaction_Channel
 ORDER BY transaction_volume DESC
-
---Which states have the highest number of transactions?
+```
+### Which states have the highest number of transactions?
+```sql
 SELECT Location_State AS State,
        COUNT(DISTINCT Transaction_ID) AS transaction_volume,
 	   ROUND(COUNT(DISTINCT Transaction_ID)*100.0/SUM(COUNT(DISTINCT Transaction_ID))
@@ -37,7 +39,173 @@ SELECT Location_State AS State,
 FROM fintech_transaction
 GROUP BY Location_State
 ORDER BY transaction_volume DESC
-
+```
+## Transaction Reliability
+### How many transactions were successful?
+```sql
+SELECT COUNT(DISTINCT Transaction_ID) AS transactions,
+	   ROUND(COUNT(DISTINCT Transaction_ID)*100.0/(SELECT COUNT(DISTINCT Transaction_ID)
+	   FROM fintech_transaction),2) AS percentage_change
+FROM fintech_transaction
+WHERE Transaction_Status = 'Successful';
+```
+### What transaction type have the highest success rates?
+```sql
+SELECT Transaction_Type AS service_type, COUNT(DISTINCT Transaction_ID) FILTER 
+       (WHERE Transaction_Status = 'Successful') AS successful_transactions, 
+	   COUNT(DISTINCT Transaction_ID) AS total_transaction, ROUND(COUNT(DISTINCT 
+	   Transaction_ID) FILTER (WHERE Transaction_Status = 'Successful')*100.0/COUNT
+	   (DISTINCT Transaction_ID),2) AS success_rate
+FROM fintech_transaction
+GROUP BY service_type
+ORDER BY success_rate DESC
+```
+### Do some channels have higher success rate than others?
+```sql
+SELECT Transaction_channel AS channel, COUNT(DISTINCT Transaction_ID) FILTER 
+       (WHERE Transaction_Status = 'Successful') AS successful_transactions, 
+	   COUNT(DISTINCT Transaction_ID) AS total_transaction, ROUND(COUNT(DISTINCT 
+	   Transaction_ID) FILTER (WHERE Transaction_Status = 'Successful')*100.0/COUNT
+	   (DISTINCT Transaction_ID),2) AS success_rate
+FROM fintech_transaction
+GROUP BY channel
+ORDER BY success_rate DESC
+```
+### What state record the highest successful transaction?
+```sql
+SELECT Location_State AS state, COUNT(DISTINCT Transaction_ID) FILTER 
+       (WHERE Transaction_Status = 'Successful') AS successful_transactions, 
+	   COUNT(DISTINCT Transaction_ID) AS total_transaction, ROUND(COUNT(DISTINCT 
+	   Transaction_ID) FILTER (WHERE Transaction_Status = 'Successful')*100.0/COUNT
+	   (DISTINCT Transaction_ID),2) AS success_rate
+FROM fintech_transaction
+GROUP BY state
+ORDER BY success_rate DESC
+```
+### What percentage of successful transactions were delayed?
+```sql
+SELECT COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END) AS delayed_transaction, COUNT(DISTINCT Transaction_ID) AS total_transactions,
+       ROUND(COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END)*100.0/COUNT(DISTINCT Transaction_ID),2) AS delayed_rate
+FROM fintech_transaction 
+WHERE Transaction_Status = 'Successful'
+ORDER BY delayed_rate DESC
+```
+### Which transaction types have the most delayed successful transaction?
+```sql
+SELECT Transaction_Type,COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END) AS delayed_transaction, COUNT(DISTINCT Transaction_ID) AS total_transactions,
+       ROUND(COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END)*100.0/COUNT(DISTINCT Transaction_ID),2) AS delayed_rate
+FROM fintech_transaction 
+WHERE Transaction_Status = 'Successful'
+GROUP BY Transaction_Type
+ORDER BY delayed_rate DESC
+```
+### Which state have the most delayed successful transaction?
+```sql
+SELECT Location_State,COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END) AS delayed_transaction, COUNT(DISTINCT Transaction_ID) AS total_transactions,
+       ROUND(COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END)*100.0/COUNT(DISTINCT Transaction_ID),2) AS delayed_rate
+FROM fintech_transaction 
+WHERE Transaction_Status = 'Successful'
+GROUP BY Location_State
+ORDER BY delayed_rate DESC
+```
+### Which channel have the most delayed successful transaction?
+```sql
+SELECT Transaction_Channel, COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END) AS delayed_transaction, COUNT(DISTINCT Transaction_ID) AS total_transaction,
+       ROUND(COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END)*100.0/COUNT(DISTINCT Transaction_ID),2) AS delayed_rate
+FROM fintech_transaction
+GROUP BY Transaction_Channel
+ORDER BY delayed_rate DESC
+```
+### How many successful transactions had customer complaints?
+```sql
+SELECT cc.Complaint_Category AS complaints,
+       COUNT(DISTINCT ft.Transaction_ID) AS transactions_with_complaints
+FROM fintech_transaction ft
+JOIN customer_complaints cc
+ON ft.Transaction_ID=cc.Transaction_ID
+WHERE ft.Transaction_Status = 'Successful'
+GROUP BY complaints
+ORDER BY transactions_with_complaints DESC
+```
+### How many complaints were resolved, unresolved and in progress?
+```sql
+SELECT cc.Complaint_Category AS complaints, cc.Complaint_Status AS status,
+       COUNT(DISTINCT ft.Transaction_ID) AS transactions_with_complaints,
+	   ROUND(COUNT(DISTINCT ft.Transaction_ID)*100.0/SUM(COUNT(DISTINCT ft.Transaction_ID))
+	  OVER (PARTITION BY cc.Complaint_Category),2) AS percentage_change
+FROM fintech_transaction ft
+JOIN customer_complaints cc
+ON ft.Transaction_ID=cc.Transaction_ID
+WHERE ft.Transaction_Status = 'Successful'
+GROUP BY complaints, status
+ORDER BY transactions_with_complaints DESC
+```
+### Which complaint types took the longest to resolve?
+```sql
+SELECT cc.Complaint_Category AS complaints, 
+       COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours >= 24) AS transactions_within_24hrs,
+	   ROUND(COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours >= 24)*100.0/SUM(COUNT(DISTINCT ft.Transaction_ID))
+	  OVER(PARTITION BY cc.Complaint_Category),2) AS percentage_change
+FROM fintech_transaction ft
+JOIN customer_complaints cc
+ON ft.Transaction_ID=cc.Transaction_ID
+WHERE ft.Transaction_Status = 'Successful'
+AND Complaint_Status = 'Resolved'
+GROUP BY complaints
+ORDER BY transactions_within_24hrs DESC
+```
+### Which complaint type were resolved within the assumed 24-hour timeframe?
+```sql
+SELECT cc.Complaint_Category AS complaints, 
+       COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours <= 24) AS transactions_within_24hrs,
+	   ROUND(COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours <= 24)*100.0/SUM(COUNT(DISTINCT ft.Transaction_ID))
+	  OVER(PARTITION BY cc.Complaint_Category),2) AS percentage_change
+FROM fintech_transaction ft
+JOIN customer_complaints cc
+ON ft.Transaction_ID=cc.Transaction_ID
+WHERE ft.Transaction_Status = 'Successful'
+AND Complaint_Status = 'Resolved'
+GROUP BY complaints
+ORDER BY transactions_within_24hrs DESC
+```
+### Which complaint types took the longest to resolve?   
+```sql
+SELECT COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours >= 24) AS transactions_within_24hrs,
+	   ROUND(COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours >= 24)*100.0/SUM(COUNT(DISTINCT ft.Transaction_ID))
+	  OVER(),2) AS percentage_change_after_24hrs,
+       COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours <= 24) AS transactions_within_24hrs,
+	   ROUND(COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours <= 24)*100.0/SUM(COUNT(DISTINCT ft.Transaction_ID))
+	  OVER(),2) AS percentage_change_within_24hrs
+FROM fintech_transaction ft
+JOIN customer_complaints cc
+ON ft.Transaction_ID=cc.Transaction_ID
+WHERE ft.Transaction_Status = 'Successful'
+AND Complaint_Status = 'Resolved'
+```
+### How did customers rate their experience with successful transactions?
+```sql
+SELECT COUNT(DISTINCT Transaction_ID) AS transaction,
+       ROUND(COUNT(DISTINCT Transaction_ID)*100.0/SUM(COUNT(DISTINCT Transaction_ID))
+	   OVER(),2) AS percentage_rate,
+CASE WHEN Satisfaction_Rating_1_to_5 >=4 THEN 'High_satisaction'
+     WHEN Satisfaction_Rating_1_to_5 =3 THEN 'Average_satisaction'   
+     ELSE 'Low_satisaction'
+	 END AS satisfaction_rating
+FROM customer_feedback 
+WHERE Transaction_ID IN(
+      SELECT Transaction_ID
+	  FROM fintech_transaction
+	  WHERE Transaction_Status ='Successful')
+GROUP BY satisfaction_rating
+```
 ## Key Findings and Insights
 I started by looking at transaction activity to understand how customers use NovaPay. The dataset shows that Bank Transfer accounted for 22.95% of all transactions, making it the most common transaction type. The Mobile App was the most used channel, accounting for 70.01% of transactions. Lagos also recorded the highest transaction volume. These findings gave me an understanding of the main transaction activities before investigating their reliability.
 
@@ -54,5 +222,4 @@ I also investigated why some complaints remained unresolved or in progress. Simi
 Customer feedback provided another way to understand the experience of customers who completed successful transactions. Of the feedback records linked to successful transactions, 70.49% had high satisfaction ratings, 19.04% had average ratings and 10.47% had low ratings. This shows that a substantial proportion of the feedback responses were positive. However, the feedback records cover only a portion of successful transactions, so the ratings may not represent the experience of all customers.
 
 ## Current Progress and Further Investigation
-
 The project is still ongoing. So far, I have investigated transaction activity, reliability, delays and some aspects of customer experience, focusing mainly on successful transactions. Further investigation will cover the experience touchpoints and adjustment events for successful transactions. I will then carry out similar investigations for failed, pending and reversed transactions. I also intend to investigate whether customers continue using NovaPay after reporting transaction problems. These remaining analyses will help me better understand how transaction problems relate to customer experience and subsequent customer behaviour.
