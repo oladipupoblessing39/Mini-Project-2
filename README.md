@@ -125,6 +125,7 @@ FROM fintech_transaction
 GROUP BY Transaction_Channel
 ORDER BY delayed_rate DESC
 ```
+## Customer complaints
 ### How many successful transactions had customer complaints?
 ```sql
 SELECT cc.Complaint_Category AS complaints,
@@ -191,6 +192,7 @@ ON ft.Transaction_ID=cc.Transaction_ID
 WHERE ft.Transaction_Status = 'Successful'
 AND Complaint_Status = 'Resolved'
 ```
+## Customer feedback
 ### How did customers rate their experience with successful transactions?
 ```sql
 SELECT COUNT(DISTINCT Transaction_ID) AS transaction,
