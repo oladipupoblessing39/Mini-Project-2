@@ -11,7 +11,7 @@ Postgresql
 
 ## SQL Query
 ### Transaction activity
-#### What service do customers use on Novapay?
+#### What transaction type do customers use the most?
 ```sql
 SELECT Transaction_Type AS service_type,
        COUNT(DISTINCT Transaction_ID) AS transaction_volume,
@@ -72,7 +72,7 @@ FROM fintech_transaction
 GROUP BY channel
 ORDER BY success_rate DESC
 ```
-### What state record the highest successful transaction?
+### What state have the highest transaction success rate?
 ```sql
 SELECT Location_State AS state, COUNT(DISTINCT Transaction_ID) FILTER 
        (WHERE Transaction_Status = 'Successful') AS successful_transactions, 
@@ -122,6 +122,17 @@ SELECT Transaction_Channel, COUNT(CASE WHEN Processing_Time_Minutes>Expected_Pro
        ROUND(COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
 	   THEN 1 END)*100.0/COUNT(DISTINCT Transaction_ID),2) AS delayed_rate
 FROM fintech_transaction
+WHERE Transaction_Status = 'Successful'
+GROUP BY Transaction_Channel
+ORDER BY delayed_rate DESC
+```
+### Which channel have the most delayed transaction?
+```sql
+SELECT Transaction_Channel, COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END) AS delayed_transaction, COUNT(DISTINCT Transaction_ID) AS total_transaction,
+       ROUND(COUNT(CASE WHEN Processing_Time_Minutes>Expected_Processing_Time_Minutes
+	   THEN 1 END)*100.0/COUNT(DISTINCT Transaction_ID),2) AS delayed_rate
+FROM fintech_transaction
 GROUP BY Transaction_Channel
 ORDER BY delayed_rate DESC
 ```
@@ -150,26 +161,26 @@ WHERE ft.Transaction_Status = 'Successful'
 GROUP BY complaints, status
 ORDER BY transactions_with_complaints DESC
 ```
-### Which complaint types took the longest to resolve?
+### Which complaint types had the highest percentage of complaints resolved after 24 hours?
 ```sql
 SELECT cc.Complaint_Category AS complaints, 
-       COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours >= 24) AS transactions_within_24hrs,
-	   ROUND(COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours >= 24)*100.0/SUM(COUNT(DISTINCT ft.Transaction_ID))
-	  OVER(PARTITION BY cc.Complaint_Category),2) AS percentage_change
+       COUNT(DISTINCT cc.Complaint_ID) FILTER (WHERE Resolution_Time_Hours >= 24) AS transactions_after_24hrs,
+	   ROUND(COUNT(DISTINCT cc.Complaint_ID) FILTER (WHERE Resolution_Time_Hours >= 24)*100.0/COUNT(DISTINCT cc.Complaint_ID)
+	  ,2) AS percentage_change
 FROM fintech_transaction ft
 JOIN customer_complaints cc
 ON ft.Transaction_ID=cc.Transaction_ID
 WHERE ft.Transaction_Status = 'Successful'
 AND Complaint_Status = 'Resolved'
 GROUP BY complaints
-ORDER BY transactions_within_24hrs DESC
+ORDER BY transactions_after_24hrs DESC
 ```
 ### Which complaint type were resolved within the assumed 24-hour timeframe?
 ```sql
 SELECT cc.Complaint_Category AS complaints, 
-       COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours <= 24) AS transactions_within_24hrs,
-	   ROUND(COUNT(DISTINCT ft.Transaction_ID) FILTER (WHERE Resolution_Time_Hours <= 24)*100.0/SUM(COUNT(DISTINCT ft.Transaction_ID))
-	  OVER(PARTITION BY cc.Complaint_Category),2) AS percentage_change
+       COUNT(DISTINCT cc.Complaint_ID) FILTER (WHERE Resolution_Time_Hours <= 24) AS transactions_within_24hrs,
+	   ROUND(COUNT(DISTINCT cc.Complaint_ID) FILTER (WHERE Resolution_Time_Hours <= 24)*100.0/COUNT(DISTINCT cc.Complaint_ID)
+	  ,2) AS percentage_change
 FROM fintech_transaction ft
 JOIN customer_complaints cc
 ON ft.Transaction_ID=cc.Transaction_ID
