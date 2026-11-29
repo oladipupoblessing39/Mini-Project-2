@@ -6,6 +6,7 @@ How do transaction reliability issues relate to customer experience and subseque
 
 ## Tools
 Excel
+
 Postgresql
 
 ## SQL Query
